@@ -70,8 +70,11 @@ def decode(source):
     revision = source['revision']
     if type(revision) is not int or revision < 1:
         raise ValueError('修订号必须为正整数')
+    gauge = source.get('gauge')
+    if gauge is not None:
+        gauge = required_text(source, 'gauge')
     return Record(required_text(source, 'ticket'), required_text(source, 'group'), zone,
-                  observed, received, readings, actual, verified, revision)
+                  observed, received, readings, actual, verified, revision, gauge)
 
 
 def snapshot(rows, cutoff):
@@ -89,7 +92,7 @@ def snapshot(rows, cutoff):
             continue
         if row.verified and row.verified > cutoff:
             row = Record(row.ticket, row.group, row.zone, row.observed, row.received,
-                         row.readings, None, None, row.revision)
+                         row.readings, None, None, row.revision, row.gauge)
         candidates[row.ticket].append(row)
     selected = []
     for ticket, revisions in sorted(candidates.items()):

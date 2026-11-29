@@ -13,3 +13,4 @@ class Record:
     actual: float | None
     verified: datetime | None
     revision: int
+    gauge: str | None = None

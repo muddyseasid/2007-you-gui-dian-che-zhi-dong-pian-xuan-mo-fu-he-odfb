@@ -35,8 +35,10 @@ def wanted(row, result, limit, slack):
                      round(score, 6), int(requested), route, held, result.novelty)
 
 
-def assemble(rows, model, capacity, limit, slack):
+def assemble(rows, model, capacity, limit, slack, hold=None):
     candidates = [wanted(row, predict(model, row), limit, slack) for row in rows]
+    if hold:
+        candidates = [replace(row, held=row.held or hold.get(row.ticket)) for row in candidates]
     notes = {}
     if SPEC['code'] in {'2007', '2009'}:
         grouped = group(candidates, 'group')

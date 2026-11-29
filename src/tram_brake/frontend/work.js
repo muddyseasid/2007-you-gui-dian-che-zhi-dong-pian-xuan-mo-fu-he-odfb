@@ -110,6 +110,9 @@ async function preview(useDefaults = false) {
     byId('limit').value = plan.limit;
     byId('head').textContent = new Date(plan.cutoff).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12:false });
     byId('summary').textContent = `已安排 ${plan.resource_use} / ${plan.capacity} · ${plan.quarantined} 条证据已隔离`;
+    if (plan.recheck && (plan.recheck.held.length || plan.recheck.orders.length || plan.recheck.applied.length)) {
+      byId('summary').textContent += ` · 候核 ${plan.recheck.held.length} · 复测单 ${plan.recheck.orders.length}/${plan.recheck.quota}`;
+    }
     const quality = plan.audit.detection ? ['异常命中率', plan.audit.detection.precision] : ['留出误差', plan.audit.loss];
     metrics(byId('audit'), [['训练', plan.audit.training], ['验证', plan.audit.audit], quality]);
     byId('status').textContent = active ? `当前已签发 ${active.slice(0, 10)}` : '尚无签发记录';

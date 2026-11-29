@@ -9,6 +9,8 @@ from .lining_quantile.explain import local_probe, training_identity
 from .bay_interlocks.compare import compare
 from .route_validation.service import assess, error_allowance, split_samples
 from .bay_interlocks.service import assemble
+from .gauge_recheck.service import (apply_corrections, corrections, decode_gauges,
+                                    decode_rechecks, review)
 
 
 class Workbench:
@@ -16,6 +18,17 @@ class Workbench:
         self.payload = payload
         self.cutoff = instant(payload['cutoff'])
         self.rows, self.exceptions = snapshot(payload['tickets'], self.cutoff)
+        self.gauges = decode_gauges(payload.get('gauges', []))
+        rechecks, diagnostics = decode_rechecks(payload.get('rechecks', []))
+        self.exceptions.extend(diagnostics)
+        quota = payload.get('recheck_quota', 0)
+        if type(quota) is not int or not 0 <= quota <= 1000:
+            raise ValueError('复测名额须为 0–1000 的整数')
+        self.recheck_quota = quota
+        deltas, self.applied, diagnostics = corrections(self.rows, rechecks)
+        self.exceptions.extend(diagnostics)
+        if deltas:
+            self.rows = apply_corrections(self.rows, deltas)
         self.split = split_samples(self.rows, self.cutoff)
         self.model = fit(self.split.train)
         self.audit = assess(self.model, self.split)
@@ -37,12 +50,19 @@ class Workbench:
         if SPEC['kind'] == 'probability' and limit > 1:
             raise ValueError('概率阈值不得大于 1')
         result = assemble(self.split.pending, self.model, capacity, float(limit), self.slack)
+        recheck = {'quota': self.recheck_quota, 'held': [], 'orders': [], 'backlog': [],
+                   'applied': self.applied}
+        settled = {item['batch'] for item in self.applied}
+        if self.gauges or any(row.gauge for row in self.split.pending):
+            result, section = review(self.split.pending, self.model, capacity, float(limit),
+                                     self.slack, self.gauges, settled, self.recheck_quota, result)
+            recheck.update(section)
         units = sum(row['units'] for row in result)
         overhead = 2 * len({row['group'] for row in result if row['units']}) if SPEC['code'] == '2013' else 0
         plan = {'name': SPEC['name'], 'algorithm': SPEC['algorithm'], 'target': SPEC['target'], 'unit': SPEC['unit'],
                 'cutoff': self.cutoff.isoformat(), 'source_hash': self.source_hash, 'audit': self.audit,
                 'capacity': capacity, 'limit': float(limit), 'allocated': units, 'overhead': overhead, 'resource_use': units + overhead,
-                'quarantined': len(self.exceptions), 'rows': result}
+                'quarantined': len(self.exceptions), 'recheck': recheck, 'rows': result}
         return plan, signature(plan)
 
     def incident(self, ticket):
