@@ -1,0 +1,1 @@
+"""Lining quantile domain."""

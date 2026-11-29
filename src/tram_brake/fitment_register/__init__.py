@@ -1,0 +1,1 @@
+"""Fitment register domain."""
